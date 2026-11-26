@@ -5,6 +5,8 @@
 // See: https://docusaurus.io/docs/api/docusaurus-config
 
 import {themes as prismThemes} from 'prism-react-renderer';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
 
 // This runs in Node.js - Don't use client-side code here (browser APIs, JSX...)
 
@@ -13,7 +15,7 @@ let projects_title_label = "Projects";
 /** @type {import('@docusaurus/types').Config} */
 const config = {
   title: 'Stergios E. Bachoumas | Robotics Researcher',
-  tagline: 'Dinosaurs are cool',
+  tagline: 'Robotics research and projects',
   favicon: 'img/favicon.ico',
 
   // Future flags, see https://docusaurus.io/docs/api/docusaurus-config#future
@@ -43,6 +45,16 @@ const config = {
     locales: ['en'],
   },
 
+  headTags: [
+    {
+      tagName: 'meta',
+      attributes: {
+        name: 'google-site-verification',
+        content: 'google75f28e6e17dec9f5',
+      },
+    },
+  ],
+
   presets: [
     [
       'classic',
@@ -54,6 +66,10 @@ const config = {
           // Remove this to remove the "edit this page" links.
           editUrl:
             'https://github.com/facebook/docusaurus/tree/main/packages/create-docusaurus/templates/shared/',
+        },
+        blog: {
+          remarkPlugins: [remarkMath],
+          rehypePlugins: [rehypeKatex],
         },
         // blog: {
         //   showReadingTime: false,
@@ -102,6 +118,11 @@ const config = {
             label: 'Resume',
             position: 'left',
           },
+          // {
+          //   to: '/blog',
+          //   label: 'Blog',
+          //   position: 'left',
+          // },
           {
             href: 'https://github.com/stergiosba',
             label: 'GitHub',
