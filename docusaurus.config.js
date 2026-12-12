@@ -138,7 +138,7 @@ const config = {
             items: [
               {
                 label: projects_title_label,
-                to: '/docs/intro',
+                to: '/docs',
               },
             ],
           },
