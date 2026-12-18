@@ -7,18 +7,30 @@ import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 
-
 # SOMA: Stack-of-Objects Manipulation using a Quadruped Robot
 
 {/*<h3>2025 IEEE International Conference on Robotics and Automation (RAL)</h3> */}
 
-<img src={useBaseUrl('/img/quadruped_soma_main.png')} alt="SOMA figure" style={{flexShrink: 0, borderRadius: '8px'}}/>
-
 ## Abstract
-::::tip[In one breath]
+::::info[]
 <Tabs>
   <TabItem value="orange" label="In one breath" default>
-    <p className="abstract-dropcap">A reinforcement learning framework enables an armless quadruped robot to actively control its base height and push with its whole body, transporting stacked objects to target positions and orientations with high precision without toppling them.</p>
+  <p className="abstract-dropcap">In this project we trained a quadruped robot to use its body to repose a stack of two boxed-shaped objects as seen in the animation below. The main challenges
+  are that the weight of the objects is comparable to that of the robot and the top object can be made to fall. This means that the robot has to intelligently 
+  interact with the stack and discover a pushing strategy that does not topple the stack but is also safe for the robot and does not jeopardize its stability.</p>
+
+  <iframe
+    src="/embedded_pages/quadruped-push.html"
+    title="Quadruped Robot Pushing Simulation"
+    style={{
+      width: '100%',
+      height: '400px',
+      border: '1px solid var(--ifm-color-emphasis-300)',
+      borderRadius: '12px',
+      overflow: 'hidden',
+    }}
+    loading="lazy"
+  />
   </TabItem>
   <TabItem value="apple" label="Full">
     <p className="abstract-dropcap"> Executing heavy-duty physical manipulation in unpredictable environments remains a major challenge for quadrupedal robots lacking dedicated manipulators. This work presents SOMA, a hierarchical reinforcement learning framework for whole-body non-prehensile manipulation of multi-object stacks using a quadruped robot. Unlike traditional methods restricted to two-dimensional planar pushing, SOMA integrates explicit robot base-height control, unlocking full three-dimensional pushing strategies. This capability enables the quadruped to manipulate complex payload stacks as a unified system while preventing relative sliding or tipping of upper layers. The architecture factorizes control into a high-level manipulation policy using a Simplified Structured State Space Sequence (S5) encoder to reason over long-horizon temporal history and predict bounded target tracking commands via Beta distributions, and a low-level locomotion policy that dynamically adapts leg stance configurations. In extensive simulation benchmarks, SOMA achieves a 90.3% success rate for single-object reposing and up to 90.1% for dynamic two-box stacks under stringent error margins (0.05 m position error, 1 degree orientation error). Finally, we validate zero-shot sim-to-real transfer on a Unitree Go1 quadruped robot across diverse payload masses and geometries, demonstrating active base-height adjustments to maintain traction and balance during heavy pushing tasks.</p>
@@ -39,12 +51,18 @@ import useBaseUrl from '@docusaurus/useBaseUrl';
     Applied domain randomization across latent physical parameters like friction and mass.
   </Card>
   <Card n="04" title="HARDWARE EXPERIMENTS">
-    Our method demonstrates high zero-shot generalization to unseen shapes and masses in both simulation and real-world experiments on a Unitree Go1 robot.
+    Our method demonstrates **zero-shot** generalization to unseen shapes and masses in both simulation and hardware experiments on a Unitree Go1 robot.
   </Card>
 </Contributions>
 
+---
 
-## Media
+## Results
+
+### Simulation
+
+We first test our method in thousands of different simulation environments with box shaped objects and stack of boxes as well.
+
 <div style={{display: 'flex', gap: '1rem', flexWrap: 'wrap'}}>
   <div style={{width: 'calc(50% - 0.5rem)', minWidth: '280px'}}>
     <video controls autoplay loop muted playsinline width="100%">
@@ -63,6 +81,11 @@ import useBaseUrl from '@docusaurus/useBaseUrl';
     </p>
   </div>
 </div>
+
+
+### Hardware Experiments
+
+SOMA is deployed **zero-shot** in the real world. The method achieves a success rate of 90.3% at reposing a stack of two boxes with weight almost 90% of the body weight of the robot.
 
 <video controls autoplay loop muted playsinline width="100%">
   <source src="/videos/final_ral_video.mp4" type="video/mp4" />

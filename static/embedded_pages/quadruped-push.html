@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quadruped Robot - Whole-Body Cargo Carrier</title>
+    <!-- Tailwind CSS for sleek UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls for Three.js r128 -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a;
+        }
+        #canvas-container {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+        }
+        /* Glassmorphism panels */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.72);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.38);
+        }
+        /* Custom range slider */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+            width: 100%;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            height: 4px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.2);
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 14px;
+            width: 14px;
+            border-radius: 50%;
+            background: #f59e0b;
+            margin-top: -5px;
+            box-shadow: 0 0 10px rgba(245, 158, 11, 0.8);
+            cursor: pointer;
+            transition: transform 0.15s ease;
+        }
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+        .status-dot {
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.45; transform: scale(0.85); }
+        }
+    </style>
+</head>
+<body class="text-slate-100">
+
+    <!-- 3D WebGL Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Top Left: Title & Live Status Readout -->
+    <div class="fixed top-4 left-4 z-10 pointer-events-none flex flex-col gap-2 max-w-xs sm:max-w-sm">
+        <div class="glass-panel rounded-2xl px-4 py-3 pointer-events-auto">
+            <div class="flex items-center justify-between gap-3">
+                <div>
+                    <h1 class="text-sm sm:text-base font-bold tracking-tight text-white flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-amber-400 status-dot"></span>
+                        UNIT-04 // PUSHER
+                    </h1>
+                    <p class="text-[11px] text-slate-400 uppercase tracking-wider mt-0.5">Whole-Body Stack Pusher</p>
+                </div>
+            </div>
+            <div class="mt-3 pt-2.5 border-t border-white/10 flex items-center justify-between gap-3">
+                <span class="text-[11px] text-slate-400 uppercase tracking-wider font-medium">Phase</span>
+                <span id="status-text" class="text-xs font-semibold text-amber-300 text-right">Initializing...</span>
+            </div>
+            <div class="mt-1.5 flex items-center justify-between gap-3">
+                <span class="text-[11px] text-slate-400 uppercase tracking-wider font-medium">Cycles</span>
+                <span id="progress-text" class="text-xs font-mono text-emerald-400">0 Completed</span>
+            </div>
+            <div class="mt-2 pt-2 border-t border-white/10 text-[11px] text-slate-400 flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5 text-amber-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 11.5V14m0-2.5v-6a1.5 1.5 0 113 0m-3 6a1.5 1.5 0 00-3 0v2a7.5 7.5 0 0015 0v-5a1.5 1.5 0 00-3 0m-6-3V11m0-5.5v-1a1.5 1.5 0 013 0v1m0 0V11m0-5.5a1.5 1.5 0 013 0v3m0 0V11"/>
+                </svg>
+                <span>Drag the crates anywhere on the floor</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Right: Camera Presets -->
+    <div class="fixed top-4 right-4 z-10 glass-panel rounded-2xl p-1.5 flex items-center gap-1">
+        <button data-cam="overview" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-medium transition-all bg-amber-500/25 text-amber-300 border border-amber-400/35">
+            Overview
+        </button>
+        <button data-cam="follow" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-medium transition-all text-slate-300 hover:bg-white/10 border border-transparent">
+            Follow
+        </button>
+    </div>
+
+    <!-- Bottom Center: Playback, Leveling Toggle, Speed & Reset Controls -->
+    <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-10 w-[calc(100%-2rem)] max-w-2xl">
+        <div class="glass-panel rounded-2xl px-4 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 sm:gap-4">
+            <!-- Play / Pause Button -->
+            <button id="play-pause-btn" class="flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-semibold text-xs sm:text-sm transition-all shadow-lg shadow-amber-500/20">
+                <svg id="icon-pause" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+                </svg>
+                <svg id="icon-play" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M8 5v14l11-7z"/>
+                </svg>
+                <span id="play-pause-label">Pause</span>
+            </button>
+
+            <!-- Speed Slider -->
+            <div class="flex-1 min-w-[120px] flex flex-col gap-1">
+                <div class="flex justify-between text-[11px] font-medium text-slate-300">
+                    <span>Speed</span>
+                    <span id="speed-value" class="font-mono text-amber-300">1.00x</span>
+                </div>
+                <input id="speed-slider" type="range" min="0.25" max="2.5" step="0.05" value="1.0">
+            </div>
+
+            <!-- Reset Button -->
+            <button id="reset-btn" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 text-slate-200 font-medium text-xs sm:text-sm transition-all border border-white/10">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                </svg>
+                <span>Reset</span>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Quadruped Robot - Whole-Body Cargo Stack Pusher
+         * Single-file Three.js simulation featuring:
+         *  - NO arm/gripper manipulator and NO back cargo deck
+         *  - Sturdy rubberized front bumper / push plate on the torso
+         *  - Stack of exactly 2 colorful industrial crates directly on the floor
+         *  - Autonomous pushing loop between Zone A and Zone B with walk-around repositioning
+         *  - Realistic inertia lag, wobble/sway on the top crate, and floor dust particles
+         */
+
+        // ============================================================
+        // 1. GLOBAL CONFIGURATION & STATE
+        // ============================================================
+        const CONFIG = {
+            zoneA: new THREE.Vector3(-3.6, 0, 0),
+            zoneB: new THREE.Vector3(3.6, 0, 0),
+            bodyNominalHeight: 0.98,
+            bodyPushHeight: 0.80,       // Lower sturdy pushing stance
+            robotWalkSpeed: 2.35,
+            robotPushSpeed: 1.38,       // Heavy determined pushing speed
+            robotTurnSpeed: 3.4,
+            bottomBox: { w: 1.05, h: 0.78, d: 1.05, color: 0xf97316 }, // Larger/heavier orange crate
+            topBox:    { w: 0.76, h: 0.62, d: 0.76, color: 0x06b6d4 }, // Slightly smaller cyan crate
+            bumperFrontOffset: 1.02     // Distance from robotRoot center to outer face of front bumper
+        };
+
+        let scene, camera, renderer, controls;
+        const clock = new THREE.Clock();
+        let isPlaying = true;
+        let speedMultiplier = 1.0;
+        let cameraMode = 'overview';
+
+        // Robot references
+        let robotRoot, robotBody;
+        let legs = [];
+        let eyeBarMat;
+
+        // 2-Box Stack references
+        let stackGroup, bottomCrateMesh, topCrateMesh;
+        let topCrateLag = { x: 0, z: 0, vx: 0, vz: 0 };
+        let topCrateWobble = { pitch: 0, roll: 0, pv: 0, rv: 0 };
+        let stackPushDir = 1; // +1 pushing A->B (+X), -1 pushing B->A (-X)
+        let targetZone = 'B';
+        let completedCycles = 0;
+        let isPushing = false;
+
+        // Dynamic body posture state
+        let currentBodyHeight = CONFIG.bodyNominalHeight;
+        let targetBodyHeight = CONFIG.bodyNominalHeight;
+        let currentPitch = 0;
+        let targetPitch = 0;
+
+        // Dust particle system
+        const dustParticles = [];
+        let dustSpawnTimer = 0;
+
+        // Interactive Raycaster drag state
+        const raycaster = new THREE.Raycaster();
+        const pointer = new THREE.Vector2();
+        const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+        const dragIntersect = new THREE.Vector3();
+        const dragOffset = new THREE.Vector3();
+        let isDraggingBox = false;
+        let isHoveringBox = false;
+        let dragVel = { x: 0, z: 0 };
+        let prevDragPos = new THREE.Vector3();
+
+        // State machine:
+        //   APPROACH_STACK -> PUSHING -> BACK_UP -> WALK_AROUND -> ALIGN_PUSH -> PUSHING
+        //   RE_ENGAGING (triggered whenever the user drags the stack)
+        let state = 'APPROACH_STACK';
+        let stateTimer = 0;
+        let gaitPhase = 0;
+        let walkAroundAngle = 0;
+
+        // UI Elements
+        const statusEl = document.getElementById('status-text');
+        const progressEl = document.getElementById('progress-text');
+        const playPauseBtn = document.getElementById('play-pause-btn');
+        const playPauseLabel = document.getElementById('play-pause-label');
+        const iconPlay = document.getElementById('icon-play');
+        const iconPause = document.getElementById('icon-pause');
+        const speedSlider = document.getElementById('speed-slider');
+        const speedValueEl = document.getElementById('speed-value');
+        const resetBtn = document.getElementById('reset-btn');
+        const camButtons = document.querySelectorAll('.cam-btn');
+
+        // ============================================================
+        // 2. PROCEDURAL CANVAS TEXTURES
+        // ============================================================
+        function createCrateTexture(hexColor) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+
+            const c = new THREE.Color(hexColor);
+            ctx.fillStyle = `#${c.getHexString()}`;
+            ctx.fillRect(0, 0, 256, 256);
+
+            // Industrial recessed border
+            ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+            ctx.lineWidth = 18;
+            ctx.strokeRect(9, 9, 238, 238);
+
+            // Inner edge highlight
+            ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(26, 26, 204, 204);
+
+            // Cross bracing stripe
+            ctx.fillStyle = 'rgba(0,0,0,0.12)';
+            ctx.fillRect(36, 118, 184, 20);
+
+            // Corner rivets
+            ctx.fillStyle = 'rgba(0,0,0,0.35)';
+            [34, 222].forEach(x => [34, 222].forEach(y => {
+                ctx.beginPath();
+                ctx.arc(x, y, 5, 0, Math.PI * 2);
+                ctx.fill();
+            }));
+
+            // Stencil label
+            ctx.fillStyle = 'rgba(255,255,255,0.88)';
+            ctx.fillRect(58, 56, 66, 16);
+            ctx.fillStyle = 'rgba(15,23,42,0.82)';
+            ctx.font = 'bold 11px Inter, sans-serif';
+            ctx.fillText('STACK', 72, 68);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.anisotropy = 4;
+            return tex;
+        }
+
+        function createHazardStripeTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#f59e0b';
+            ctx.fillRect(0, 0, 256, 64);
+
+            ctx.fillStyle = '#0f172a';
+            for (let x = -64; x < 320; x += 48) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x + 24, 0);
+                ctx.lineTo(x - 16, 64);
+                ctx.lineTo(x - 40, 64);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(3, 1);
+            return tex;
+        }
+
+        function createZoneFloorTexture(label, accentColor) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.7)';
+            ctx.fillRect(0, 0, 512, 512);
+
+            ctx.strokeStyle = accentColor;
+            ctx.lineWidth = 18;
+            ctx.strokeRect(18, 18, 476, 476);
+
+            ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+            ctx.lineWidth = 2;
+            for (let i = 64; i < 512; i += 64) {
+                ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+            }
+
+            ctx.fillStyle = accentColor;
+            ctx.font = 'bold 88px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(label, 256, 256);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.anisotropy = 4;
+            return tex;
+        }
+
+        function createNonSlipDeckTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, 256, 256);
+
+            // Tactile diamond-plate rubber grip dots
+            ctx.fillStyle = '#334155';
+            for (let y = 12; y < 256; y += 24) {
+                for (let x = 12; x < 256; x += 24) {
+                    ctx.beginPath();
+                    ctx.arc(x + ((y / 24) % 2) * 8, y, 4, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        // ============================================================
+        // 3. SCENE, LIGHTING & STRADDLE DOCK ENVIRONMENT
+        // ============================================================
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0f172a);
+            scene.fog = new THREE.Fog(0x0f172a, 15, 36);
+
+            camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(0, 6.2, 11.8);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.12;
+            container.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.maxPolarAngle = Math.PI / 2 - 0.03;
+            controls.minDistance = 2.6;
+            controls.maxDistance = 24;
+            controls.target.set(0, 1.3, 0);
+
+            setupLighting();
+            buildEnvironment();
+            buildRobot();
+            buildCrateStack();
+            resetSimulation();
+            setupUIEvents();
+            setupDragInteractions();
+
+            window.addEventListener('resize', onWindowResize);
+            animate();
+        }
+
+        function setupLighting() {
+            const hemiLight = new THREE.HemisphereLight(0xe2e8f0, 0x1e293b, 0.78);
+            hemiLight.position.set(0, 20, 0);
+            scene.add(hemiLight);
+
+            const dirLight = new THREE.DirectionalLight(0xffffff, 1.25);
+            dirLight.position.set(7, 14, 9);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            dirLight.shadow.camera.near = 2;
+            dirLight.shadow.camera.far = 32;
+            const d = 10;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
+            dirLight.shadow.bias = -0.0005;
+            scene.add(dirLight);
+
+            // Cool cyan rim light for metallic edges
+            const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.65);
+            rimLight.position.set(-8, 6, -9);
+            scene.add(rimLight);
+        }
+
+        function buildEnvironment() {
+            // Lab floor
+            const floor = new THREE.Mesh(
+                new THREE.PlaneGeometry(60, 60),
+                new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.76, metalness: 0.14 })
+            );
+            floor.rotation.x = -Math.PI / 2;
+            floor.receiveShadow = true;
+            scene.add(floor);
+
+            // Crisp floor grid
+            const grid = new THREE.GridHelper(36, 36, 0x334155, 0x1e293b);
+            grid.position.y = 0.005;
+            scene.add(grid);
+
+            // Center transit corridor strip
+            const pathLine = new THREE.Mesh(
+                new THREE.PlaneGeometry(CONFIG.zoneB.x - CONFIG.zoneA.x, 1.8),
+                new THREE.MeshBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.55 })
+            );
+            pathLine.rotation.x = -Math.PI / 2;
+            pathLine.position.y = 0.008;
+            scene.add(pathLine);
+
+            // Clean painted floor zones (no elevated docks)
+            buildFloorZone(CONFIG.zoneA, 'ZONE A', '#f59e0b');
+            buildFloorZone(CONFIG.zoneB, 'ZONE B', '#38bdf8');
+        }
+
+        function buildFloorZone(pos, label, hexAccent) {
+            const zoneGroup = new THREE.Group();
+            zoneGroup.position.set(pos.x, 0.012, pos.z);
+
+            const decal = new THREE.Mesh(
+                new THREE.PlaneGeometry(2.6, 2.6),
+                new THREE.MeshBasicMaterial({ map: createZoneFloorTexture(label, hexAccent), transparent: true })
+            );
+            decal.rotation.x = -Math.PI / 2;
+            zoneGroup.add(decal);
+
+            // Corner safety L-markers
+            const markerMat = new THREE.MeshStandardMaterial({
+                color: hexAccent,
+                emissive: hexAccent,
+                emissiveIntensity: 0.3,
+                roughness: 0.5
+            });
+            [-1.32, 1.32].forEach(cx => {
+                [-1.32, 1.32].forEach(cz => {
+                    const barX = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.02, 0.06), markerMat);
+                    barX.position.set(cx - Math.sign(cx) * 0.14, 0.01, cz);
+                    zoneGroup.add(barX);
+                    const barZ = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.35), markerMat);
+                    barZ.position.set(cx, 0.01, cz - Math.sign(cz) * 0.14);
+                    zoneGroup.add(barZ);
+                });
+            });
+
+            scene.add(zoneGroup);
+        }
+
+        // ============================================================
+        // 4. BUILD QUADRUPED ROBOT (WITH STURDY FRONT PUSH BUMPER)
+        // ============================================================
+        function buildRobot() {
+            robotRoot = new THREE.Group();
+            scene.add(robotRoot);
+
+            robotBody = new THREE.Group();
+            robotBody.position.y = CONFIG.bodyNominalHeight;
+            robotRoot.add(robotBody);
+
+            const chassisMat = new THREE.MeshStandardMaterial({
+                color: 0x1e293b,
+                roughness: 0.42,
+                metalness: 0.65
+            });
+            const armorMat = new THREE.MeshStandardMaterial({
+                color: 0x334155,
+                roughness: 0.35,
+                metalness: 0.55
+            });
+            const accentMat = new THREE.MeshStandardMaterial({
+                color: 0xf59e0b,
+                roughness: 0.32,
+                metalness: 0.25
+            });
+            const jointMat = new THREE.MeshStandardMaterial({
+                color: 0x475569,
+                roughness: 0.3,
+                metalness: 0.85
+            });
+            const rubberMat = new THREE.MeshStandardMaterial({
+                map: createNonSlipDeckTexture(),
+                roughness: 0.92,
+                metalness: 0.08
+            });
+            const hazardMat = new THREE.MeshStandardMaterial({
+                map: createHazardStripeTexture(),
+                roughness: 0.45,
+                metalness: 0.2
+            });
+
+            // Main Torso Chassis (forward is +X, clean smooth top with no deck/lips)
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.34, 0.78), chassisMat);
+            torso.castShadow = true;
+            torso.receiveShadow = true;
+            robotBody.add(torso);
+
+            // Sleek chamfered top cowling
+            const topCowling = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.07, 0.68), armorMat);
+            topCowling.position.set(-0.02, 0.20, 0);
+            topCowling.castShadow = true;
+            robotBody.add(topCowling);
+
+            // Side Armor Plates (industrial yellow accent)
+            [-0.41, 0.41].forEach(zOffset => {
+                const plate = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.18, 0.07), accentMat);
+                plate.position.set(0, -0.02, zOffset);
+                plate.castShadow = true;
+                robotBody.add(plate);
+            });
+
+            // Front Head / Sensor Housing
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.62), chassisMat);
+            head.position.set(0.84, 0.04, 0);
+            head.castShadow = true;
+            robotBody.add(head);
+
+            // Glowing LED Front Visor
+            eyeBarMat = new THREE.MeshStandardMaterial({
+                color: 0x38bdf8,
+                emissive: 0x38bdf8,
+                emissiveIntensity: 2.2
+            });
+            const eyeBar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.065, 0.48), eyeBarMat);
+            eyeBar.position.set(0.95, 0.08, 0);
+            robotBody.add(eyeBar);
+
+            // Sturdy Rubberized Front Bumper / Push Plate (+X front face)
+            const bumperSupport = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.30, 0.88), hazardMat);
+            bumperSupport.position.set(0.92, -0.14, 0);
+            bumperSupport.castShadow = true;
+            bumperSupport.receiveShadow = true;
+            robotBody.add(bumperSupport);
+
+            const rubberPad = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.38, 0.96), rubberMat);
+            rubberPad.position.set(CONFIG.bumperFrontOffset - 0.04, -0.16, 0);
+            rubberPad.castShadow = true;
+            rubberPad.receiveShadow = true;
+            robotBody.add(rubberPad);
+
+            // Side push bumper brackets
+            [-0.44, 0.44].forEach(bz => {
+                const strut = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.06), jointMat);
+                strut.position.set(0.84, -0.12, bz);
+                robotBody.add(strut);
+            });
+
+            // Rear Battery / Counterweight Module
+            const battery = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.56), jointMat);
+            battery.position.set(-0.8, -0.01, 0);
+            battery.castShadow = true;
+            robotBody.add(battery);
+
+            // Build 4 Articulated Legs (Diagonal trot pairs: FL+RR & FR+RL)
+            const legConfigs = [
+                { name: 'FL', x:  0.60, z:  0.46, phase: 0 },
+                { name: 'FR', x:  0.60, z: -0.46, phase: Math.PI },
+                { name: 'RL', x: -0.60, z:  0.46, phase: Math.PI },
+                { name: 'RR', x: -0.60, z: -0.46, phase: 0 }
+            ];
+
+            legConfigs.forEach(cfg => {
+                const hipPivot = new THREE.Group();
+                hipPivot.position.set(cfg.x, -0.06, cfg.z);
+                robotBody.add(hipPivot);
+
+                const hipDrum = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.115, 0.115, 0.15, 16),
+                    jointMat
+                );
+                hipDrum.rotation.x = Math.PI / 2;
+                hipDrum.castShadow = true;
+                hipPivot.add(hipDrum);
+
+                const thighPivot = new THREE.Group();
+                hipPivot.add(thighPivot);
+
+                const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.56, 0.10), armorMat);
+                thigh.position.y = -0.27;
+                thigh.castShadow = true;
+                thighPivot.add(thigh);
+
+                const kneePivot = new THREE.Group();
+                kneePivot.position.y = -0.54;
+                thighPivot.add(kneePivot);
+
+                const kneeDrum = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.085, 0.085, 0.13, 14),
+                    accentMat
+                );
+                kneeDrum.rotation.x = Math.PI / 2;
+                kneeDrum.castShadow = true;
+                kneePivot.add(kneeDrum);
+
+                const shin = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.56, 0.085), chassisMat);
+                shin.position.y = -0.26;
+                shin.castShadow = true;
+                kneePivot.add(shin);
+
+                const foot = new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 10), jointMat);
+                foot.position.y = -0.54;
+                foot.scale.set(1.2, 0.7, 1.0);
+                foot.castShadow = true;
+                kneePivot.add(foot);
+
+                legs.push({
+                    name: cfg.name,
+                    hipPivot,
+                    thighPivot,
+                    kneePivot,
+                    phaseOffset: cfg.phase
+                });
+            });
+        }
+
+        // ============================================================
+        // 5. BUILD 2-BOX INDUSTRIAL STACK (DIRECTLY ON FLOOR)
+        // ============================================================
+        function buildCrateStack() {
+            stackGroup = new THREE.Group();
+            scene.add(stackGroup);
+
+            const b = CONFIG.bottomBox;
+            bottomCrateMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(b.w, b.h, b.d),
+                new THREE.MeshStandardMaterial({
+                    map: createCrateTexture(b.color),
+                    roughness: 0.48,
+                    metalness: 0.12
+                })
+            );
+            bottomCrateMesh.position.set(0, b.h / 2, 0);
+            bottomCrateMesh.castShadow = true;
+            bottomCrateMesh.receiveShadow = true;
+            stackGroup.add(bottomCrateMesh);
+
+            const t = CONFIG.topBox;
+            topCrateMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(t.w, t.h, t.d),
+                new THREE.MeshStandardMaterial({
+                    map: createCrateTexture(t.color),
+                    roughness: 0.44,
+                    metalness: 0.14
+                })
+            );
+            topCrateMesh.position.set(0, b.h + t.h / 2, 0);
+            topCrateMesh.castShadow = true;
+            topCrateMesh.receiveShadow = true;
+            stackGroup.add(topCrateMesh);
+        }
+
+        function spawnDustPuff(x, z, pushDir) {
+            const mat = new THREE.MeshBasicMaterial({
+                color: 0x94a3b8,
+                transparent: true,
+                opacity: 0.45,
+                depthWrite: false
+            });
+            const puff = new THREE.Mesh(new THREE.SphereGeometry(0.08 + Math.random() * 0.06, 6, 6), mat);
+            puff.position.set(
+                x - pushDir * (CONFIG.bottomBox.w * 0.45 + Math.random() * 0.15),
+                0.05 + Math.random() * 0.06,
+                z + (Math.random() - 0.5) * CONFIG.bottomBox.d * 0.85
+            );
+            scene.add(puff);
+            dustParticles.push({
+                mesh: puff,
+                vx: -pushDir * (0.25 + Math.random() * 0.35),
+                vy: 0.25 + Math.random() * 0.28,
+                vz: (Math.random() - 0.5) * 0.35,
+                life: 0,
+                maxLife: 0.55 + Math.random() * 0.35
+            });
+        }
+
+        function updateDustParticles(dt) {
+            for (let i = dustParticles.length - 1; i >= 0; i--) {
+                const p = dustParticles[i];
+                p.life += dt;
+                if (p.life >= p.maxLife) {
+                    scene.remove(p.mesh);
+                    p.mesh.geometry.dispose();
+                    p.mesh.material.dispose();
+                    dustParticles.splice(i, 1);
+                    continue;
+                }
+                const ratio = p.life / p.maxLife;
+                p.mesh.position.x += p.vx * dt;
+                p.mesh.position.y += p.vy * dt;
+                p.mesh.position.z += p.vz * dt;
+                p.mesh.scale.setScalar(1 + ratio * 1.6);
+                p.mesh.material.opacity = 0.42 * (1 - ratio);
+            }
+        }
+
+        function resetSimulation() {
+            stackPushDir = 1;
+            targetZone = 'B';
+            completedCycles = 0;
+            isPushing = false;
+
+            stackGroup.position.set(CONFIG.zoneA.x, 0, CONFIG.zoneA.z);
+            stackGroup.rotation.set(0, 0, 0);
+            bottomCrateMesh.position.set(0, CONFIG.bottomBox.h / 2, 0);
+            bottomCrateMesh.rotation.set(0, 0, 0);
+            topCrateMesh.position.set(0, CONFIG.bottomBox.h + CONFIG.topBox.h / 2, 0);
+            topCrateMesh.rotation.set(0, 0, 0);
+
+            topCrateLag = { x: 0, z: 0, vx: 0, vz: 0 };
+            topCrateWobble = { pitch: 0, roll: 0, pv: 0, rv: 0 };
+
+            // Start slightly behind Zone A facing +X toward the stack
+            robotRoot.position.set(CONFIG.zoneA.x - 2.6, 0, 0);
+            robotRoot.rotation.y = 0;
+            currentBodyHeight = CONFIG.bodyNominalHeight;
+            targetBodyHeight = CONFIG.bodyNominalHeight;
+            currentPitch = 0;
+            targetPitch = 0;
+            robotBody.position.y = currentBodyHeight;
+            robotBody.rotation.set(0, 0, 0);
+
+            // Clear any leftover dust
+            while (dustParticles.length > 0) {
+                const p = dustParticles.pop();
+                scene.remove(p.mesh);
+                p.mesh.geometry.dispose();
+                p.mesh.material.dispose();
+            }
+
+            state = 'APPROACH_STACK';
+            stateTimer = 0;
+            gaitPhase = 0;
+            updateHUD();
+        }
+
+        function updateHUD() {
+            progressEl.textContent = `${completedCycles} Completed`;
+            switch (state) {
+                case 'APPROACH_STACK':
+                case 'ALIGN_PUSH':
+                    statusEl.textContent = 'Approaching Stack';
+                    break;
+                case 'RE_ENGAGING':
+                    statusEl.textContent = isDraggingBox ? 'Tracking Moved Stack' : 'Re-engaging Stack';
+                    break;
+                case 'PUSHING':
+                    statusEl.textContent = `Pushing to Zone ${targetZone}`;
+                    break;
+                case 'BACK_UP':
+                case 'WALK_AROUND':
+                    statusEl.textContent = 'Repositioning Around Stack';
+                    break;
+            }
+        }
+
+        // ============================================================
+        // 6. KINEMATICS, PUSHING PHYSICS & INERTIA SWAY
+        // ============================================================
+        function normalizeAngle(a) {
+            while (a > Math.PI) a -= Math.PI * 2;
+            while (a < -Math.PI) a += Math.PI * 2;
+            return a;
+        }
+
+        function stepAngleTowards(current, target, maxStep) {
+            const diff = normalizeAngle(target - current);
+            if (Math.abs(diff) <= maxStep) return target;
+            return current + Math.sign(diff) * maxStep;
+        }
+
+        function applyLegKinematics(dt, isWalking, pushingStance) {
+            currentBodyHeight += (targetBodyHeight - currentBodyHeight) * Math.min(1, dt * 5.0);
+            currentPitch += (targetPitch - currentPitch) * Math.min(1, dt * 5.5);
+            robotBody.rotation.z = currentPitch;
+
+            const hNorm = THREE.MathUtils.clamp((currentBodyHeight - 0.72) / 0.34, 0, 1);
+            const baseThigh = THREE.MathUtils.lerp(0.84, 0.28, hNorm);
+            const baseKnee  = THREE.MathUtils.lerp(-1.54, -0.56, hNorm);
+            const leanOffset = pushingStance ? -0.18 : 0; // Lean forward into the push
+
+            if (isWalking) {
+                gaitPhase += dt * (pushingStance ? 8.2 : 7.4);
+                const bob = Math.abs(Math.sin(gaitPhase)) * (pushingStance ? 0.025 : 0.036);
+                robotBody.position.y = currentBodyHeight + bob;
+
+                legs.forEach(leg => {
+                    const p = gaitPhase + leg.phaseOffset;
+                    const swing = Math.sin(p) * (pushingStance ? 0.28 : 0.35);
+                    const lift = Math.max(0, Math.cos(p));
+                    leg.thighPivot.rotation.z = baseThigh + leanOffset + swing;
+                    leg.kneePivot.rotation.z = baseKnee - lift * (pushingStance ? 0.34 : 0.42);
+                });
+            } else {
+                robotBody.position.y += (currentBodyHeight - robotBody.position.y) * Math.min(1, dt * 10);
+                legs.forEach(leg => {
+                    leg.thighPivot.rotation.z += (baseThigh + leanOffset - leg.thighPivot.rotation.z) * Math.min(1, dt * 9);
+                    leg.kneePivot.rotation.z += (baseKnee - leg.kneePivot.rotation.z) * Math.min(1, dt * 9);
+                });
+            }
+        }
+
+        function updateCratePhysics(dt, pushAccelX) {
+            // Subtle floor friction vibration on the bottom box while sliding
+            if (isPushing) {
+                const vib = Math.sin(clock.elapsedTime * 55) * 0.006;
+                bottomCrateMesh.position.z = vib;
+                bottomCrateMesh.rotation.z = Math.sin(clock.elapsedTime * 38) * 0.008;
+            } else {
+                bottomCrateMesh.position.z *= Math.max(0, 1 - dt * 12);
+                bottomCrateMesh.rotation.z *= Math.max(0, 1 - dt * 12);
+            }
+
+            // Visual highlight (soft emissive boost) when hovering or dragging
+            const targetEmissive = isDraggingBox ? 0.35 : (isHoveringBox ? 0.16 : 0.0);
+            const emissiveColor = isDraggingBox ? 0xfbbf24 : 0x38bdf8;
+            [bottomCrateMesh, topCrateMesh].forEach(mesh => {
+                mesh.material.emissive.lerp(new THREE.Color(emissiveColor), Math.min(1, dt * 12));
+                mesh.material.emissiveIntensity += (targetEmissive - mesh.material.emissiveIntensity) * Math.min(1, dt * 12);
+            });
+
+            // Top crate inertia lag & wobble (spring-damper) during BOTH dragging & pushing
+            const targetLagX = isDraggingBox
+                ? THREE.MathUtils.clamp(-dragVel.x * 0.015, -0.14, 0.14)
+                : (isPushing ? -stackPushDir * 0.055 : 0);
+            const targetLagZ = isDraggingBox
+                ? THREE.MathUtils.clamp(-dragVel.z * 0.015, -0.14, 0.14)
+                : 0;
+
+            topCrateLag.vx += ((targetLagX - topCrateLag.x) * 28 - topCrateLag.vx * 5.2 - pushAccelX * 0.04) * dt;
+            topCrateLag.x += topCrateLag.vx * dt;
+            topCrateLag.x = THREE.MathUtils.clamp(topCrateLag.x, -0.16, 0.16);
+
+            topCrateLag.vz += ((targetLagZ - topCrateLag.z) * 28 - topCrateLag.vz * 5.2) * dt;
+            topCrateLag.z += topCrateLag.vz * dt;
+            topCrateLag.z = THREE.MathUtils.clamp(topCrateLag.z, -0.16, 0.16);
+
+            const targetPitch = isDraggingBox
+                ? THREE.MathUtils.clamp(dragVel.x * 0.008, -0.12, 0.12)
+                : (isPushing ? stackPushDir * 0.032 : 0);
+            const targetRoll = isDraggingBox
+                ? THREE.MathUtils.clamp(-dragVel.z * 0.008, -0.12, 0.12)
+                : 0;
+
+            topCrateWobble.pv += ((targetPitch - topCrateWobble.pitch) * 34 - topCrateWobble.pv * 4.6) * dt;
+            topCrateWobble.pitch += topCrateWobble.pv * dt;
+
+            topCrateWobble.rv += ((targetRoll - topCrateWobble.roll) * 34 - topCrateWobble.rv * 4.6) * dt;
+            topCrateWobble.roll += topCrateWobble.rv * dt;
+
+            topCrateMesh.position.x = topCrateLag.x;
+            topCrateMesh.position.z = topCrateLag.z;
+            topCrateMesh.position.y = CONFIG.bottomBox.h + CONFIG.topBox.h / 2;
+            topCrateMesh.rotation.z = -topCrateWobble.pitch;
+            topCrateMesh.rotation.x = topCrateWobble.roll;
+
+            // Decay drag velocity smoothly
+            dragVel.x *= Math.max(0, 1 - dt * 10);
+            dragVel.z *= Math.max(0, 1 - dt * 10);
+        }
+
+        function updateStateMachine(dt) {
+            const dstPos = targetZone === 'B' ? CONFIG.zoneB : CONFIG.zoneA;
+            const contactOffset = CONFIG.bumperFrontOffset + CONFIG.bottomBox.w / 2; // Bumper touches bottom crate
+            const contactX = stackGroup.position.x - stackPushDir * contactOffset;
+            let walking = false;
+            let pushAccelX = 0;
+            isPushing = false;
+
+            if (isDraggingBox) {
+                // While the user drags the stack, robot stands tall and tracks it
+                targetBodyHeight = CONFIG.bodyNominalHeight;
+                targetPitch = 0;
+                const toStackX = stackGroup.position.x - robotRoot.position.x;
+                const toStackZ = stackGroup.position.z - robotRoot.position.z;
+                const trackYaw = Math.atan2(-toStackZ, toStackX);
+                robotRoot.rotation.y = stepAngleTowards(robotRoot.rotation.y, trackYaw, CONFIG.robotTurnSpeed * 1.4 * dt);
+            }
+            else if (state === 'APPROACH_STACK' || state === 'ALIGN_PUSH' || state === 'RE_ENGAGING') {
+                // Always push along the direction from the stack toward the current target zone
+                const pushDirToTarget = Math.sign(dstPos.x - stackGroup.position.x);
+                if (state === 'RE_ENGAGING' && Math.abs(dstPos.x - stackGroup.position.x) > 0.2) {
+                    stackPushDir = pushDirToTarget;
+                }
+                const dynamicContactX = stackGroup.position.x - stackPushDir * contactOffset;
+                const dynamicContactZ = stackGroup.position.z;
+
+                targetBodyHeight = CONFIG.bodyPushHeight;
+                targetPitch = 0;
+                const desiredYaw = stackPushDir === 1 ? 0 : Math.PI;
+                const toContact = new THREE.Vector3(dynamicContactX - robotRoot.position.x, 0, dynamicContactZ - robotRoot.position.z);
+                const dist = toContact.length();
+
+                if (dist > 0.06) {
+                    const moveYaw = Math.atan2(-toContact.z, toContact.x);
+                    robotRoot.rotation.y = stepAngleTowards(robotRoot.rotation.y, dist > 0.35 ? moveYaw : desiredYaw, CONFIG.robotTurnSpeed * 1.2 * dt);
+                    const walkSpeed = state === 'RE_ENGAGING' ? CONFIG.robotWalkSpeed * 1.08 : CONFIG.robotWalkSpeed * 0.85;
+                    robotRoot.position.addScaledVector(toContact.normalize(), Math.min(dist, walkSpeed * dt));
+                    walking = true;
+                } else {
+                    robotRoot.rotation.y = stepAngleTowards(robotRoot.rotation.y, desiredYaw, CONFIG.robotTurnSpeed * dt);
+                    if (Math.abs(normalizeAngle(desiredYaw - robotRoot.rotation.y)) < 0.06) {
+                        state = 'PUSHING';
+                        pushAccelX = stackPushDir * 4.0;
+                        updateHUD();
+                    }
+                }
+            }
+            else if (state === 'PUSHING') {
+                targetBodyHeight = CONFIG.bodyPushHeight;
+                targetPitch = -0.07; // Forward torso lean into the push
+                isPushing = true;
+
+                const distToZoneX = (dstPos.x - stackGroup.position.x) * stackPushDir;
+                const dz = dstPos.z - stackGroup.position.z;
+                if (distToZoneX > 0.04 || Math.abs(dz) > 0.04) {
+                    const stepX = distToZoneX > 0.04 ? Math.min(distToZoneX, CONFIG.robotPushSpeed * dt) : 0;
+                    const stepZ = Math.abs(dz) > 0.04 ? Math.sign(dz) * Math.min(Math.abs(dz), CONFIG.robotPushSpeed * 0.7 * dt) : 0;
+                    stackGroup.position.x += stackPushDir * stepX;
+                    stackGroup.position.z += stepZ;
+                    robotRoot.position.x = stackGroup.position.x - stackPushDir * contactOffset;
+                    robotRoot.position.z = stackGroup.position.z;
+                    walking = true;
+
+                    dustSpawnTimer += dt;
+                    if (dustSpawnTimer > 0.075) {
+                        dustSpawnTimer = 0;
+                        spawnDustPuff(stackGroup.position.x, stackGroup.position.z, stackPushDir);
+                    }
+                } else {
+                    stackGroup.position.x = dstPos.x;
+                    stackGroup.position.z = dstPos.z;
+                    pushAccelX = -stackPushDir * 5.0; // Braking jolt for top box wobble!
+                    state = 'BACK_UP';
+                    stateTimer = 0;
+                    updateHUD();
+                }
+            }
+            else if (state === 'BACK_UP') {
+                targetBodyHeight = CONFIG.bodyNominalHeight;
+                targetPitch = 0;
+                stateTimer += dt;
+                const backupX = stackGroup.position.x - stackPushDir * (contactOffset + 1.05);
+                const dx = backupX - robotRoot.position.x;
+                if (Math.abs(dx) > 0.06) {
+                    robotRoot.position.x += Math.sign(dx) * Math.min(Math.abs(dx), CONFIG.robotWalkSpeed * 0.68 * dt);
+                    walking = true;
+                } else {
+                    // Prepare to walk around the stack in an arc
+                    walkAroundAngle = stackPushDir === 1 ? Math.PI : 0;
+                    state = 'WALK_AROUND';
+                    updateHUD();
+                }
+            }
+            else if (state === 'WALK_AROUND') {
+                targetBodyHeight = CONFIG.bodyNominalHeight;
+                targetPitch = 0;
+                const arcRadius = 2.15;
+                const targetAngle = stackPushDir === 1 ? 0 : Math.PI;
+                const step = Math.min(Math.abs(normalizeAngle(targetAngle - walkAroundAngle)), 1.25 * dt);
+                walkAroundAngle -= step; // Arc around the front/side (+Z)
+
+                const targetPos = new THREE.Vector3(
+                    stackGroup.position.x + Math.cos(walkAroundAngle) * arcRadius,
+                    0,
+                    stackGroup.position.z + Math.sin(walkAroundAngle) * arcRadius
+                );
+                const toNext = targetPos.clone().sub(robotRoot.position);
+                if (toNext.length() > 0.01) {
+                    const moveYaw = Math.atan2(-toNext.z, toNext.x);
+                    robotRoot.rotation.y = stepAngleTowards(robotRoot.rotation.y, moveYaw, CONFIG.robotTurnSpeed * 1.4 * dt);
+                }
+                robotRoot.position.copy(targetPos);
+                walking = true;
+
+                if (Math.abs(normalizeAngle(targetAngle - walkAroundAngle)) < 0.04) {
+                    completedCycles++;
+                    stackPushDir *= -1;
+                    targetZone = targetZone === 'B' ? 'A' : 'B';
+                    state = 'ALIGN_PUSH';
+                    updateHUD();
+                }
+            }
+
+            // Glowing sensor eye bar shifts to amber while actively pushing
+            const targetColor = isPushing ? 0xf59e0b : 0x38bdf8;
+            eyeBarMat.color.lerp(new THREE.Color(targetColor), Math.min(1, dt * 6));
+            eyeBarMat.emissive.lerp(new THREE.Color(targetColor), Math.min(1, dt * 6));
+            eyeBarMat.emissiveIntensity = isPushing ? 2.8 : 1.9 + Math.sin(clock.elapsedTime * 4) * 0.25;
+
+            applyLegKinematics(dt, walking, isPushing);
+            updateCratePhysics(dt, pushAccelX);
+            updateDustParticles(dt);
+        }
+
+        function updateCameraPreset(dt) {
+            if (cameraMode === 'follow') {
+                const desiredTarget = new THREE.Vector3(robotRoot.position.x, 1.5, robotRoot.position.z);
+                controls.target.lerp(desiredTarget, Math.min(1, dt * 4.5));
+                const desiredPos = new THREE.Vector3(robotRoot.position.x + 3.4, 4.4, robotRoot.position.z + 6.8);
+                camera.position.lerp(desiredPos, Math.min(1, dt * 3.0));
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const rawDt = Math.min(clock.getDelta(), 0.05);
+            const dt = isPlaying ? rawDt * speedMultiplier : 0;
+
+            if (dt > 0) {
+                updateStateMachine(dt);
+            } else if (isDraggingBox) {
+                // Keep top crate wobble & highlights responsive even while paused
+                updateCratePhysics(rawDt, 0);
+            }
+            updateCameraPreset(rawDt);
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        // ============================================================
+        // 7. INTERACTIVE RAYCASTER DRAG FOR 2-BOX STACK
+        // ============================================================
+        function setupDragInteractions() {
+            const dom = renderer.domElement;
+            const draggableObjects = [bottomCrateMesh, topCrateMesh];
+
+            function updatePointer(event) {
+                const rect = dom.getBoundingClientRect();
+                pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+                pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+            }
+
+            dom.addEventListener('pointerdown', (event) => {
+                updatePointer(event);
+                raycaster.setFromCamera(pointer, camera);
+                const hits = raycaster.intersectObjects(draggableObjects, false);
+
+                if (hits.length > 0 && raycaster.ray.intersectPlane(dragPlane, dragIntersect)) {
+                    isDraggingBox = true;
+                    controls.enabled = false;
+                    dom.style.cursor = 'grabbing';
+
+                    dragOffset.copy(stackGroup.position).sub(dragIntersect);
+                    prevDragPos.copy(stackGroup.position);
+                    dragVel.x = 0;
+                    dragVel.z = 0;
+
+                    // Robot immediately interrupts pushing and tracks the moved stack
+                    isPushing = false;
+                    state = 'RE_ENGAGING';
+                    updateHUD();
+                }
+            });
+
+            dom.addEventListener('pointermove', (event) => {
+                updatePointer(event);
+                raycaster.setFromCamera(pointer, camera);
+
+                if (isDraggingBox) {
+                    if (raycaster.ray.intersectPlane(dragPlane, dragIntersect)) {
+                        const targetX = THREE.MathUtils.clamp(dragIntersect.x + dragOffset.x, -9.5, 9.5);
+                        const targetZ = THREE.MathUtils.clamp(dragIntersect.z + dragOffset.z, -6.5, 6.5);
+
+                        dragVel.x = (targetX - prevDragPos.x) * 32;
+                        dragVel.z = (targetZ - prevDragPos.z) * 32;
+                        prevDragPos.set(targetX, 0, targetZ);
+
+                        stackGroup.position.x = targetX;
+                        stackGroup.position.z = targetZ;
+                    }
+                    return;
+                }
+
+                const hits = raycaster.intersectObjects(draggableObjects, false);
+                isHoveringBox = hits.length > 0;
+                dom.style.cursor = isHoveringBox ? 'grab' : 'default';
+            });
+
+            const endDrag = () => {
+                if (!isDraggingBox) return;
+                isDraggingBox = false;
+                controls.enabled = true;
+                dom.style.cursor = isHoveringBox ? 'grab' : 'default';
+
+                // Update push direction to guide the robot toward the current target zone
+                const dstPos = targetZone === 'B' ? CONFIG.zoneB : CONFIG.zoneA;
+                if (Math.abs(dstPos.x - stackGroup.position.x) > 0.2) {
+                    stackPushDir = Math.sign(dstPos.x - stackGroup.position.x);
+                }
+                state = 'RE_ENGAGING';
+                updateHUD();
+            };
+
+            dom.addEventListener('pointerup', endDrag);
+            dom.addEventListener('pointerleave', endDrag);
+            dom.addEventListener('pointercancel', endDrag);
+        }
+
+        // ============================================================
+        // 8. UI EVENT BINDINGS
+        // ============================================================
+        // 7. UI EVENT BINDINGS
+        // ============================================================
+        function setupUIEvents() {
+            playPauseBtn.addEventListener('click', () => {
+                isPlaying = !isPlaying;
+                playPauseLabel.textContent = isPlaying ? 'Pause' : 'Play';
+                iconPause.classList.toggle('hidden', !isPlaying);
+                iconPlay.classList.toggle('hidden', isPlaying);
+            });
+
+            speedSlider.addEventListener('input', (e) => {
+                speedMultiplier = parseFloat(e.target.value);
+                speedValueEl.textContent = `${speedMultiplier.toFixed(2)}x`;
+            });
+
+            resetBtn.addEventListener('click', () => {
+                resetSimulation();
+            });
+
+            camButtons.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    cameraMode = btn.dataset.cam;
+                    camButtons.forEach(b => {
+                        b.classList.remove('bg-amber-500/25', 'text-amber-300', 'border-amber-400/35');
+                        b.classList.add('text-slate-300', 'border-transparent');
+                    });
+                    btn.classList.add('bg-amber-500/25', 'text-amber-300', 'border-amber-400/35');
+                    btn.classList.remove('text-slate-300', 'border-transparent');
+
+                    if (cameraMode === 'overview') {
+                        controls.target.set(0, 1.3, 0);
+                        camera.position.set(0, 6.2, 11.8);
+                    }
+                });
+            });
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
